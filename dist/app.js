@@ -1,4 +1,4 @@
-import {createAutoTranslationPreferences,createLocalTranslator,supportsTranslation,translationPack,translationRevision} from './local-translation.js';
+import {createLocalTranslator,supportsTranslation,translationPack,translationRevision} from './local-translation.js';
 import {clearTextBookTranslations,prepareParagraphCache,readParagraphCache,stampTextBook,writeParagraphCache} from './paragraph-translation-cache.js';
 import {installLanguages} from './language-settings.js';
 import {fillLanguages,importSourceLanguages,knownLanguage,languages,pairCode,readingWordSegments,resolveLanguage,targetHit} from './language-pairs.js';
@@ -359,7 +359,7 @@ async function deleteBook(book){
   if(book.id===DEMO_ID||!books.some(b=>b.id===book.id))throw new Error('Book unavailable');
   if(isComic(book))await dropComic(db,book.id,book.comicPages.length);else await dbAction('readwrite',store=>{clearTextBookTranslations(store,[book.id]);if(book.chapters.some(c=>c.illustrations?.length))dropIllustrations(store,book.id);return store.delete(book.id)});
   books=books.filter(b=>b.id!==book.id);
-  delete state.positions[book.id];delete state.bookmarks[book.id];localAuto.forget(book.id);
+  delete state.positions[book.id];delete state.bookmarks[book.id];
   if(state.lastBook===book.id)state.lastBook=DEMO_ID;
   saveState({deletedBook:book.id});renderPersonalShelf();
 }
@@ -667,7 +667,7 @@ function openBook(id,explicit,{motion=false,focus=false,trigger=''}={}){
   current=books.find(b=>b.id===id)||demo;state.lastBook=current.id;readerTrigger=trigger;homeLeaving=true;
   const comic=isComic(current),scroll=$('#reading-scroll');
   scroll.setAttribute('aria-label',comic?'Просмотр комикса':'Оригинал книги');
-  scroll.setAttribute('aria-describedby',comic?'reader-comic-keys':'reader-word-keys');
+  scroll.setAttribute('aria-describedby',(comic?'reader-comic-keys':'reader-word-keys')+' reading-progress');
   const pos=safePosition(explicit||state.positions[current.id],current)||
     {chapter:0,paragraph:0,fraction:0,...(comic?{}:{chapterTop:true})};
   chapter=pos.chapter;paragraph=pos.paragraph;
@@ -756,7 +756,7 @@ function closeComicView(){
   clearComicStrip();comicResizeAnchor=null;closeComicCorrection();
   comicOCR?.abort();comicOCR=null;activeComicPage=null;
   comicView?.destroy();comicView=null;
-  $('#reader').classList.remove('comic-mode');$('.translation-wrap').hidden=false;$('#translation-full').hidden=false;
+  $('#reader').classList.remove('comic-mode');$('.translation-wrap').hidden=false;
 }
 function comicPageGeometry(sc){
   const frame=sc.querySelector('.comic-frame:not(.comic-image-failed)'),bar=sc.querySelector('.comic-bar');
@@ -778,9 +778,9 @@ function rememberComicResizeAnchor(sc,position){
   comicResizeAnchor={epoch:renderEpoch,top:sc.scrollTop,position};
 }
 function updateComicProgress(){
-  const percentage=progress(current);
-  $('#reading-progress').textContent=`${chapter+1} / ${current.comicPages.length}`;
-  $('#progress-fill').style.transform=`scaleX(${percentage/100})`;updateBookmark();
+  const label=$('#reading-progress'),text=`${chapter+1} / ${current.comicPages.length}`;
+  if(label.textContent!==text)label.textContent=text;
+  updateBookmark();
 }
 async function renderComicPage(position,{bookmark=false,focusOcr=false}={}){
   clearComicStrip();paintComicLayout(false);
@@ -790,7 +790,7 @@ async function renderComicPage(position,{bookmark=false,focusOcr=false}={}){
   cancelSpeech();paragraphObserver?.disconnect();suppressScroll=true;
   paragraph=Math.min(position.paragraph||0,book.chapters[index].paragraphs.length-1);
   state.positions[book.id]={...position,chapter,paragraph,fraction:position.fraction||0};
-  $('#reader').classList.add('comic-mode');$('.translation-wrap').hidden=true;$('#translation-full').hidden=true;
+  $('#reader').classList.add('comic-mode');$('.translation-wrap').hidden=true;
   $('#chapter-title').textContent=`Страница ${index+1} из ${book.comicPages.length}`;
   updateComicProgress();
   try{
@@ -832,7 +832,7 @@ async function renderComicStrip(position,{bookmark=false}={}){
   chapter=position.chapter;paragraph=0;
   state.positions[book.id]={...position,chapter,paragraph,comicLayout:'strip'};
   $('#reader').classList.add('comic-mode','comic-strip-mode');
-  $('.translation-wrap').hidden=true;$('#translation-full').hidden=true;paintComicLayout(true);
+  $('.translation-wrap').hidden=true;paintComicLayout(true);
   const paint=()=>{
     const label='Страница '+(chapter+1)+' из '+book.comicPages.length;
     if($('#chapter-title').textContent!==label)$('#chapter-title').textContent=label;
@@ -1201,12 +1201,8 @@ function capturePosition(quiet=false){
   return saveState();
 }
 function paintTextReadingProgress(){
-  const percentage=progress(current);
-  const label=$('#reading-progress'),fill=$('#progress-fill');
-  const message=`${percentage}% · абзац ${paragraph+1} / ${current.chapters[chapter].paragraphs.length}`;
-  const scale=`scaleX(${percentage/100})`;
+  const label=$('#reading-progress'),message=`${progress(current)}% · абзац ${paragraph+1} / ${current.chapters[chapter].paragraphs.length}`;
   if(label.textContent!==message)label.textContent=message;
-  if(fill.style.transform!==scale)fill.style.transform=scale;
 }
 function setActiveParagraph(i,sync=false){
  pendingReadingScroll=null;deferredReadingTranslationEpoch=-1; // Explicit selections supersede older manual scrolls.
@@ -1285,7 +1281,18 @@ function onReadingScroll(){
   requestAnimationFrame(()=>pending.flush());
 }
 let ribbonBook=null,ribbonChapter=-1,ribbonHasPairs=false,currentSegment=null;
-const localTranslator=createLocalTranslator(),localAuto=createAutoTranslationPreferences(()=>localStorage);
+const localTranslator=createLocalTranslator();
+const AUTO_PARAGRAPH_KEY='folio-reader-auto-paragraph-v2';
+let autoParagraphEnabled=true;
+try{autoParagraphEnabled=localStorage.getItem(AUTO_PARAGRAPH_KEY)!=='off'}catch{}
+function setAutoParagraphEnabled(enabled,persist=true){
+  autoParagraphEnabled=enabled;$('#reading-auto-translate').checked=enabled;
+  if(persist)try{localStorage.setItem(AUTO_PARAGRAPH_KEY,enabled?'on':'off')}catch{}
+  if(!enabled)cancelLocalQueue({abortAutomatic:true});else localFailure=null;
+  if(!$('#reader').hidden&&current&&!isComic(current)&&!ribbonManual)syncTranslation();
+}
+$('#reading-auto-translate').checked=autoParagraphEnabled;
+$('#reading-auto-translate').onchange=e=>setAutoParagraphEnabled(e.currentTarget.checked);
 let localTimer=0,localWanted=null,localJob=null,localFailure=null,localDialogTarget=null,localDialogProbe=null,paintingLocalSegment=null;
 let localPageAway=false,localResumeQueued=false;
 let localDownload={loaded:0,total:0};
@@ -1304,10 +1311,8 @@ const sameLocal=(a,b)=>sameLocalPair(a,b)&&a.ci===b.ci&&a.pi===b.pi&&a.p===b.p;
 const sameLocalText=(a,b)=>sameLocalPair(a,b)&&a.p.text===b.p.text;
 const localFailureFor=loc=>sameLocalPair(localFailure,loc)&&
   (!['length','empty'].includes(localFailure.reason)||sameLocalText(localFailure,loc))?localFailure:null;
-const autoLocal=loc=>localAuto.has(loc.book,loc.source,loc.target);
-function setAutoLocal(loc,enabled){
-  if(!localAuto.set(loc.book,loc.source,loc.target,enabled))toast('Браузер не сохранил настройку автоперевода.');
-}
+const autoLocal=()=>autoParagraphEnabled;
+const allowAutoModelDownload=()=>navigator.onLine!==false&&!navigator.connection?.saveData;
 const canLocal=loc=>!!loc&&localTranslator.capabilities()&&supportsTranslation(loc.source,loc.target);
 const canProbeLocalCache=loc=>!!db&&loc.book.id!==DEMO_ID&&!isComic(loc.book);
 const peekLocal=loc=>loc&&supportsTranslation(loc.source,loc.target)?localTranslator.peek(loc.p.text,{source:loc.source,target:loc.target}):null;
@@ -1364,11 +1369,9 @@ function resumeLocalWork(){
   });
 }
 function paintLocalRibbon(loc,target){
-  const open=$('#local-translation-open'),sync=$('#sync-translation'),track=$('#translation-track');
+  const sync=$('#sync-translation'),track=$('#translation-track');
   const show=!loc.p.translation&&canLocal(loc),value=!loc.p.translation?peekLocal(loc):null;
   const enabled=show&&autoLocal(loc),failure=localFailureFor(loc);
-  open.hidden=!show;open.textContent=enabled&&!failure?'Пауза':failure?'Повторить':value?'Продолжить':'Перевести';
-  open.setAttribute('aria-label',enabled&&!failure?'Приостановить автоперевод':value&&!failure?'Продолжить автоперевод':'Локальный перевод абзаца');
   if(paintingLocalSegment&&(paintingLocalSegment.parentElement!==target||!value)){
     paintingLocalSegment.textContent='[У этого абзаца нет перевода]';paintingLocalSegment.removeAttribute('lang');paintingLocalSegment=null;
   }
@@ -1379,7 +1382,13 @@ function paintLocalRibbon(loc,target){
   if(!target&&!track.querySelector('.translation-segment')){
     const empty=track.querySelector('.translation-empty');
     if(empty){
-      empty.textContent=value||((enabled&&!failure)?'Переводим на устройстве…':'Нет готового перевода.');
+      const downloading=sameLocalPair(localJob,loc)&&localDownload.total&&localDownload.loaded<localDownload.total;
+      const status=downloading?'Загружаем модель · '+Math.floor(localDownload.loaded/localDownload.total*100)+'%':
+        failure?.reason==='not-installed'?(navigator.connection?.saveData?'Автозагрузка модели отключена экономией трафика.':'Модель перевода пока недоступна офлайн.'):
+        failure?'Локальный перевод сейчас недоступен.':
+        enabled?'Переводим на устройстве…':'Нет готового перевода.';
+      const message=value||status;
+      if(empty.textContent!==message)empty.textContent=message;
       empty.classList.toggle('machine-line',!!value);
       if(value)empty.lang=loc.target;else empty.removeAttribute('lang');
     }
@@ -1515,9 +1524,13 @@ async function pumpLocal(){
     if(saved)localTranslator.prime(job.p.text,saved,pair);
     else{
       if(!job.explicit&&localFailureFor(job))return;
-      const value=await localTranslator.translate(job.p.text,{...pair,allowNetwork:job.explicit,onProgress:(loaded,total)=>{
+      const value=await localTranslator.translate(job.p.text,{...pair,allowNetwork:job.explicit||allowAutoModelDownload(),onProgress:(loaded,total)=>{
         if(localJob!==job)return;
         localDownload={loaded,total};
+        const now=currentLocalTarget();
+        if(!localWorkPaused()&&!$('#reader').hidden&&!ribbonManual&&sameLocalPair(job,now)){
+          paintLocalRibbon(now,document.getElementById(`translation-${now.ci}-${now.pi}`));
+        }
         if(!localWorkPaused()&&sameLocalText(localDialogTarget,job))paintLocalDialog(localDialogTarget);
       }});
       if(localJob!==job)return;
@@ -1546,23 +1559,11 @@ async function pumpLocal(){
     }
   }
 }
-$('#local-translation-open').onclick=()=>{
-  const loc=currentLocalTarget();if(!loc||!canLocal(loc)||loc.p.translation)return;
-  const failed=localFailureFor(loc);
-  if(autoLocal(loc)&&!failed){
-    setAutoLocal(loc,false);cancelLocalQueue({abortAutomatic:true});syncTranslation();
-  }
-  else if(!failed&&peekLocal(loc)){setAutoLocal(loc,true);syncTranslation()}
-  else openLocalDialog(loc);
-};
 $('#local-translation-start').onclick=()=>{
   const loc=localDialogTarget;if(!loc||!canLocal(loc)||loc.p.translation||
     sameLocal(localDialogProbe,loc)||sameLocalText(localJob,loc)||sameLocalText(localWanted,loc))return;
-  setAutoLocal(loc,true);
   if(sameLocalPair(localFailure,loc))localFailure=null;
   queueLocal(loc,{explicit:true});paintLocalDialog(loc);
-  // The underlying control already pauses automatic work; reflect that
-  // immediately if the reader closes the sheet while the manual job runs.
   if(!$('#reader').hidden&&!ribbonManual&&sameLocal(loc,currentLocalTarget()))syncTranslation();
 };
 $('#translation-dialog').addEventListener('close',()=>{
@@ -1570,7 +1571,15 @@ $('#translation-dialog').addEventListener('close',()=>{
   const loc=localDialogTarget;localDialogTarget=null;localDialogProbe=null;
   refreshWordContextTranslation(loc);
 });
-window.addEventListener('storage',e=>localAuto.refresh(e.key));
+window.addEventListener('storage',e=>{
+  if(e.key===AUTO_PARAGRAPH_KEY||e.key===null){
+    try{setAutoParagraphEnabled(localStorage.getItem(AUTO_PARAGRAPH_KEY)!=='off',false)}catch{}
+  }
+});
+window.addEventListener('online',()=>{
+  if(!localFailure||!['not-installed','download-network','download-timeout'].includes(localFailure.reason))return;
+  localFailure=null;resumeLocalWork();
+});
 window.addEventListener('pagehide',()=>{localPageAway=true;suspendLocalWork(true)});
 window.addEventListener('pageshow',()=>{localPageAway=false;resumeLocalWork()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendLocalWork();else resumeLocalWork()});
@@ -1606,7 +1615,7 @@ function syncTranslation(){
   }else ribbon.scrollLeft=0;
   const loc=currentLocalTarget();
   if(!loc||isComic(loc.book))return;
-  if(!loc.p.translation)$('#ribbon-label').textContent='НЕТ ГОТОВОГО ПЕРЕВОДА';
+  if(!loc.p.translation)$('#ribbon-label').textContent=canLocal(loc)&&autoLocal(loc)?'АВТОПЕРЕВОД':'НЕТ ГОТОВОГО ПЕРЕВОДА';
   const cached=paintLocalRibbon(loc,target);
   if(target)ribbon.scrollLeft=target.offsetLeft-ribbon.offsetLeft-parseFloat(getComputedStyle($('#translation-track')).paddingLeft);
   programmaticRibbonLeft=ribbon.scrollLeft;
@@ -2352,7 +2361,7 @@ $('#reader-back').onclick=e=>{
     showHome(readerReturn,options);
   }
 };
-$('#previous-chapter').onclick=e=>switchChapter(chapter-1,{focus:e.detail===0});$('#next-chapter').onclick=e=>switchChapter(chapter+1,{focus:e.detail===0});$('#chapter-open').onclick=openReaderContents;$('#reader-bookmark').onclick=()=>{capturePosition();const list=state.bookmarks[current.id]||[],key=chapter+'/'+paragraph;const rest=list.filter(p=>bookmarkLocation(p)!==key);if(rest.length<list.length){state.bookmarks[current.id]=rest;toast('Закладка удалена')}else{state.bookmarks[current.id]=[...list,{...state.positions[current.id]}];toast('Абзац сохранён в закладках')}saveState();updateBookmark()};$('#translation-full').onclick=()=>openLocalDialog(currentLocalTarget());$('#word-save').onclick=toggleWordSaved;
+$('#previous-chapter').onclick=e=>switchChapter(chapter-1,{focus:e.detail===0});$('#next-chapter').onclick=e=>switchChapter(chapter+1,{focus:e.detail===0});$('#chapter-open').onclick=openReaderContents;$('#reader-bookmark').onclick=()=>{capturePosition();const list=state.bookmarks[current.id]||[],key=chapter+'/'+paragraph;const rest=list.filter(p=>bookmarkLocation(p)!==key);if(rest.length<list.length){state.bookmarks[current.id]=rest;toast('Закладка удалена')}else{state.bookmarks[current.id]=[...list,{...state.positions[current.id]}];toast('Абзац сохранён в закладках')}saveState();updateBookmark()};$('#word-save').onclick=toggleWordSaved;
 const wordSpeech=createWordSpeech({publish:({status,language,apple})=>{
   const button=$('#word-speech'),guide=$('#word-speech-guide'),notice=$('#word-speech-status');
   button.dataset.speechState=status;

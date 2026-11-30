@@ -4,5 +4,4 @@
 .comic-import-actions{display:flex;gap:8px;align-items:center}
 .comic-import-status:empty{display:none}
 .comic-storage-error{margin:24px auto;padding:12px 16px;max-width:32rem}
-.comic-mode .reading-footer{justify-content:space-between}
 @media(max-width:560px){.library-import-actions{grid-template-columns:minmax(0,1fr)}}

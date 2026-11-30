@@ -28,7 +28,6 @@
  #reader:not(.comic-mode) #reading-article{width:min(100%,var(--reading-measure));padding-inline:1.5rem}
  #reader:not(.comic-mode) .reader-header{padding-inline:max(1rem,calc((100% - var(--reading-measure))/2))}
  #reader:not(.comic-mode) .ribbon-meta{max-width:var(--reading-measure);padding-inline:1rem}
- #reader:not(.comic-mode) .reading-footer{padding-inline:max(1rem,calc((100% - var(--reading-measure))/2 + 1rem))}
 }
 @media(min-width:960px){
  .shell{padding-block-start:clamp(.875rem,1.6vw,1.25rem)}

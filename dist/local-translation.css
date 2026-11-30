@@ -1,6 +1,4 @@
 .ribbon-controls{display:flex;align-items:center;gap:8px;margin-inline-start:auto;flex:none}
-#local-translation-open{min-height:34px;padding-inline:9px;white-space:nowrap;border-radius:8px}
-#local-translation-open:hover{background:var(--soft)}
 #local-translation-progress{display:block;width:100%;margin:8px 0 12px;accent-color:var(--accent)}
 #local-translation-section{margin-block:0 13px}
 #local-translation-status{margin:0 0 8px}

@@ -100,10 +100,6 @@ button:not(.word):not(:disabled):active,.brand:active{transform:scale(.97);opaci
 .reading-illustration>.muted{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:8px}
 .chapter-heading h1:focus{outline:none}
 :where(html:not([data-pointer-ui])) .chapter-heading h1:focus-visible{outline:2px solid var(--focus,var(--accent));outline-offset:4px;border-radius:3px}
-.reading-footer{height:calc(44px + var(--safe-bottom));padding-inline:max(18px,var(--safe-left),calc((100% - 750px)/2)) max(18px,var(--safe-right),calc((100% - 750px)/2));padding-bottom:var(--safe-bottom)}
-.reading-footer .quiet{min-height:44px;font-weight:630;font-size:13px}
-.progress-rail{height:2px}
-#progress-fill{width:100%!important;transform:scaleX(0);transform-origin:left;transition:transform 170ms var(--ease-out)}
 /* Native dialog keeps browser focus/reaction and Escape; CSS only decorates. */
 dialog{border-radius:19px;overscroll-behavior-y:contain;scroll-padding-block:20px;max-height:calc(100dvh - 32px);box-shadow:0 16px 65px #181b182b}
 #chapter-list{max-block-size:min(44dvh,24rem);overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin;scroll-padding-block:4px;padding:3px}
@@ -176,8 +172,6 @@ html[data-keyboard-ui] dialog[open],html[data-keyboard-ui] dialog[open]::backdro
   #reader .reader-header{height:calc(48px + var(--safe-top));padding-bottom:0}
   #reader .ribbon-meta{height:23px}
   #reader #translation-ribbon,#reader #translation-track{height:36px}
-  #reader .reading-footer{height:calc(38px + var(--safe-bottom))}
-  #reader .reading-footer button{min-height:38px}
   dialog{max-height:calc(min(100dvh,var(--vv-height,100dvh)) - max(8px,var(--safe-top)))}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}button:not(.word):active{transform:none}}
